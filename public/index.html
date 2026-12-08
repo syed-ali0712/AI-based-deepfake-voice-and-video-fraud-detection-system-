@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRUTHGUARD AI — Deepfake Forensics</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-title">🛡️ TRUTHGUARD AI</div>
+        <div class="brand-sub">AI-Based Deepfake Voice &amp; Video Fraud Detection</div>
+        <div class="brand-meta" id="runtime-badge">Connecting...</div>
+      </div>
+
+      <nav class="nav" id="nav-menu">
+        <button class="nav-btn active" data-page="dashboard">Dashboard</button>
+        <button class="nav-btn" data-page="audio">Audio Deepfake Detection</button>
+        <button class="nav-btn" data-page="video">Video Deepfake Detection</button>
+        <button class="nav-btn" data-page="audiovideo">Audio-Video Analysis</button>
+        <button class="nav-btn" data-page="history">Analysis History</button>
+        <button class="nav-btn" data-page="reports">Reports</button>
+        <button class="nav-btn" data-page="about">About the Project</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <p>Privacy: Uploaded media is validated, hashed with SHA-256 for traceability, processed in ephemeral temp storage, and deleted immediately after analysis.</p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- 1. DASHBOARD -->
+      <section class="page active" id="page-dashboard">
+        <div class="banner">
+          <h1>TRUTHGUARD AI — Operations Dashboard</h1>
+          <p>Real-time overview of deepfake voice, video, and multimodal forensic analyses.</p>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="card kpi-card"><div class="kpi-label">Total Files Analysed</div><div class="kpi-value" id="kpi-total">0</div><div class="kpi-sub">Logged in SQLite</div></div>
+          <div class="card kpi-card"><div class="kpi-label">Audio Files Analysed</div><div class="kpi-value" id="kpi-audio">0</div><div class="kpi-sub">Voice-clone checks</div></div>
+          <div class="card kpi-card"><div class="kpi-label">Video / A-V Analysed</div><div class="kpi-value" id="kpi-video">0</div><div class="kpi-sub">Visual &amp; multimodal</div></div>
+          <div class="card kpi-card"><div class="kpi-label">Potential Manipulations</div><div class="kpi-value" id="kpi-manip">0</div><div class="kpi-sub">Flagged for review</div></div>
+          <div class="card kpi-card"><div class="kpi-label">Inconclusive Analyses</div><div class="kpi-value" id="kpi-inconc">0</div><div class="kpi-sub">Insufficient / conflicting</div></div>
+        </div>
+
+        <div class="section-title">Recent Analysis Activity</div>
+        <div id="recent-activity" class="card muted">No analyses recorded yet. All counters start at zero with no fabricated metrics.</div>
+
+        <div class="section-title">Runtime Environment &amp; Security Posture</div>
+        <div class="two-col">
+          <div class="card">
+            <div class="kpi-label">Compute &amp; Inference Backend</div>
+            <div id="hw-device" class="accent-text">Loading...</div>
+            <div id="hw-notes" class="kpi-sub"></div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Security &amp; Traceability Posture</div>
+            <ul class="clean-list">
+              <li>Magic-byte + extension + size validation enforced</li>
+              <li>SHA-256 digest logged per upload (traceability only)</li>
+              <li>Ephemeral temp files shredded immediately after inference</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. AUDIO -->
+      <section class="page" id="page-audio">
+        <div class="banner">
+          <h1>Audio Deepfake &amp; Voice Cloning Detection</h1>
+          <p>Acoustic feature analysis combined with pretrained Wav2Vec2 synthetic speech detection.</p>
+        </div>
+        <div class="notice-info" id="audio-limit-note">Loading upload limits...</div>
+        <form id="form-audio" class="card form-grid">
+          <div>
+            <label>Pretrained Audio Model</label>
+            <select id="audio-model-select" name="model_id"></select>
+          </div>
+          <div class="checkbox-row">
+            <label><input type="checkbox" name="run_ai_model" checked /> Run AI Model</label>
+          </div>
+          <div>
+            <label>Upload Audio (WAV, MP3, FLAC, OGG, M4A)</label>
+            <input type="file" name="file" accept=".wav,.mp3,.flac,.ogg,.m4a" required />
+          </div>
+          <div>
+            <button type="submit" class="btn-primary">Analyze Audio</button>
+          </div>
+        </form>
+        <div id="audio-status" class="status-msg"></div>
+        <div id="audio-results" class="hidden"></div>
+      </section>
+
+      <!-- 3. VIDEO -->
+      <section class="page" id="page-video">
+        <div class="banner">
+          <h1>Video Deepfake &amp; Face Manipulation Detection</h1>
+          <p>Frame sampling, face detection/cropping, ViT face classification, and temporal inspection.</p>
+        </div>
+        <div class="notice-info" id="video-limit-note">Loading upload limits...</div>
+        <form id="form-video" class="card form-grid">
+          <div>
+            <label>Pretrained Video Face Model</label>
+            <select id="video-model-select" name="model_id"></select>
+          </div>
+          <div>
+            <label>Sample Interval (sec)</label>
+            <input type="number" name="sample_interval_sec" value="0.5" min="0.1" max="5.0" step="0.1" />
+          </div>
+          <div>
+            <label>Max Frames</label>
+            <input type="number" name="max_frames" value="24" min="4" max="60" step="4" />
+          </div>
+          <div class="checkbox-row">
+            <label><input type="checkbox" name="run_ai_model" checked /> Run AI Model</label>
+          </div>
+          <div>
+            <label>Upload Video (MP4, AVI, MOV, MKV)</label>
+            <input type="file" name="file" accept=".mp4,.avi,.mov,.mkv" required />
+          </div>
+          <div>
+            <button type="submit" class="btn-primary">Analyze Video</button>
+          </div>
+        </form>
+        <div id="video-status" class="status-msg"></div>
+        <div id="video-results" class="hidden"></div>
+      </section>
+
+      <!-- 4. AUDIO-VIDEO -->
+      <section class="page" id="page-audiovideo">
+        <div class="banner">
+          <h1>Multimodal Audio-Video &amp; Lip-Sync Analysis</h1>
+          <p>Combined speech deepfake detection, facial manipulation analysis, experimental lip-sync alignment, and uncertainty-aware fusion.</p>
+        </div>
+        <div class="notice-info" id="av-limit-note">Loading upload limits...</div>
+        <form id="form-av" class="card form-grid">
+          <div>
+            <label>Audio Model</label>
+            <select id="av-audio-model" name="audio_model_id"></select>
+          </div>
+          <div>
+            <label>Video Face Model</label>
+            <select id="av-video-model" name="video_model_id"></select>
+          </div>
+          <div>
+            <label>Sample Interval (sec)</label>
+            <input type="number" name="sample_interval_sec" value="0.5" min="0.1" max="5.0" step="0.1" />
+          </div>
+          <div>
+            <label>Max Frames</label>
+            <input type="number" name="max_frames" value="24" min="4" max="60" step="4" />
+          </div>
+          <div class="checkbox-row">
+            <label><input type="checkbox" name="run_ai_model" checked /> Run AI Models</label>
+          </div>
+          <div>
+            <label>Upload Video with Audio (MP4, AVI, MOV, MKV)</label>
+            <input type="file" name="file" accept=".mp4,.avi,.mov,.mkv" required />
+          </div>
+          <div>
+            <button type="submit" class="btn-primary">Run Multimodal Analysis</button>
+          </div>
+        </form>
+        <div id="av-status" class="status-msg"></div>
+        <div id="av-results" class="hidden"></div>
+      </section>
+
+      <!-- 5. HISTORY -->
+      <section class="page" id="page-history">
+        <div class="banner">
+          <h1>Analysis History &amp; Audit Log</h1>
+          <p>Inspect previous runs, filter by media type or outcome, download PDF reports, or purge entries.</p>
+        </div>
+        <div class="card filter-bar">
+          <select id="hist-filter-type">
+            <option value="All">All Media Types</option>
+            <option value="audio">Audio</option>
+            <option value="video">Video</option>
+            <option value="audiovideo">Audio-Video</option>
+          </select>
+          <select id="hist-filter-result">
+            <option value="All">All Outcomes</option>
+            <option value="Potentially manipulated">Potentially manipulated</option>
+            <option value="No strong manipulation indicators detected">No strong manipulation indicators detected</option>
+            <option value="Inconclusive">Inconclusive</option>
+          </select>
+          <button class="btn-secondary" id="btn-refresh-history">Refresh</button>
+        </div>
+        <div id="history-list"></div>
+      </section>
+
+      <!-- 6. REPORTS -->
+      <section class="page" id="page-reports">
+        <div class="banner">
+          <h1>Forensic PDF Reports</h1>
+          <p>Download standardized ReportLab forensic PDF reports with SHA-256 digests and evidence summaries.</p>
+        </div>
+        <div id="reports-list" class="card">Loading completed analyses...</div>
+      </section>
+
+      <!-- 7. ABOUT -->
+      <section class="page" id="page-about">
+        <div class="banner">
+          <h1>About TRUTHGUARD AI</h1>
+          <p>Academic &amp; Cybersecurity Architecture Overview</p>
+        </div>
+        <div class="card">
+          <h3>Project Objective</h3>
+          <p>TRUTHGUARD AI analyzes audio and video files for indicators of synthetic speech, facial deepfakes, and experimental audio-video synchronization mismatches. It strictly separates <b>Potentially manipulated</b>, <b>No strong manipulation indicators detected</b>, and <b>Inconclusive</b>.</p>
+          <h3>Models &amp; Licenses</h3>
+          <ul class="clean-list">
+            <li><code>MelodyMachine/Deepfake-audio-detection-V2</code> — Wav2Vec2-base (Apache-2.0)</li>
+            <li><code>Hemgg/Deepfake-audio-detection</code> — Wav2Vec2-base (Apache-2.0)</li>
+            <li><code>garystafford/wav2vec2-deepfake-voice-detector</code> — Wav2Vec2-XLS-R (Apache-2.0)</li>
+            <li><code>prithivMLmods/Deep-Fake-Detector-v2-Model</code> — ViT-base 224x224 (Apache-2.0)</li>
+            <li><code>dima806/deepfake_vs_real_image_detection</code> — ViT-base 224x224 (Apache-2.0)</li>
+          </ul>
+          <h3>Key Limitations</h3>
+          <ul class="clean-list">
+            <li>Pretrained models can experience domain shift on heavy compression, noise, or newer generators.</li>
+            <li>Audio-Video Lip-Sync is <b>experimental</b> (speech RMS vs. mouth dynamics), not a validated neural SyncNet classifier.</li>
+            <li>SHA-256 hashes prove file traceability after upload, not prior authenticity.</li>
+          </ul>
+          <div class="notice-warn" id="about-disclaimer"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

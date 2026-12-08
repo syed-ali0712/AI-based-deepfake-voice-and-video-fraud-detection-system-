@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import io
+import json
+import os
+import urllib.request
+import wave
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-import torch
 
 from config import AUDIO_HOP_SEC, AUDIO_WINDOW_SEC, MAX_AUDIO_WINDOWS, TARGET_AUDIO_SR
 from models.model_manager import LoadedModelBundle
@@ -71,6 +75,52 @@ def _binary_entropy(p: float) -> float:
     return float(np.clip(h, 0.0, 1.0))
 
 
+def _chunk_to_wav_bytes(chunk: np.ndarray, sample_rate: int) -> bytes:
+    """Encode float32 mono waveform chunk into PCM16 WAV bytes for remote inference."""
+    pcm = np.clip(chunk * 32767.0, -32768, 32767).astype(np.int16)
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm.tobytes())
+    return buf.getvalue()
+
+
+def _infer_audio_via_hf_api(model_id: str, chunk: np.ndarray, sample_rate: int) -> tuple[float, float]:
+    """Call Hugging Face Router Inference API for audio classification."""
+    token = os.environ.get("HF_TOKEN", "")
+    url = f"https://router.huggingface.co/hf-inference/models/{model_id}"
+    wav_bytes = _chunk_to_wav_bytes(chunk, sample_rate)
+    req = urllib.request.Request(
+        url,
+        data=wav_bytes,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "audio/wav",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        items = json.loads(resp.read().decode("utf-8"))
+    if isinstance(items, dict) and "error" in items:
+        raise RuntimeError(items["error"])
+
+    fake_p, real_p = 0.5, 0.5
+    for item in items:
+        lbl = str(item.get("label", "")).lower()
+        sc = float(item.get("score", 0.0))
+        if any(tok in lbl for tok in ("fake", "spoof", "deepfake", "synthetic", "ai")):
+            fake_p = sc
+        elif any(tok in lbl for tok in ("real", "bonafide", "human", "genuine", "authentic")):
+            real_p = sc
+    denom = fake_p + real_p
+    if denom > 0:
+        fake_p /= denom
+        real_p /= denom
+    return fake_p, real_p
+
+
 def run_audio_model_inference(
     bundle: LoadedModelBundle,
     samples: np.ndarray,
@@ -115,25 +165,9 @@ def run_audio_model_inference(
     predictions: list[AudioWindowPrediction] = []
 
     try:
-        with torch.inference_mode():
+        if bundle.device == "hf_inference_api":
             for idx, (s, e, chunk) in enumerate(windows):
-                inputs: dict[str, Any] = bundle.processor(
-                    chunk,
-                    sampling_rate=sample_rate,
-                    return_tensors="pt",
-                    padding=True,
-                )
-                inputs = {k: v.to(bundle.device) for k, v in inputs.items()}
-                outputs = bundle.model(**inputs)
-                probs = torch.softmax(outputs.logits[0], dim=-1).detach().cpu().numpy()
-
-                fake_p = float(probs[fake_idx]) if fake_idx < len(probs) else float(probs[0])
-                real_p = float(probs[real_idx]) if real_idx < len(probs) else float(1.0 - fake_p)
-                denom = fake_p + real_p
-                if denom > 0:
-                    fake_p /= denom
-                    real_p /= denom
-
+                fake_p, real_p = _infer_audio_via_hf_api(bundle.model_id, chunk, sample_rate)
                 pred_label = "Fake/Synthetic" if fake_p >= 0.5 else "Real/Human"
                 predictions.append(
                     AudioWindowPrediction(
@@ -146,6 +180,40 @@ def run_audio_model_inference(
                         entropy=round(_binary_entropy(fake_p), 4),
                     )
                 )
+        else:
+            import torch
+
+            with torch.inference_mode():
+                for idx, (s, e, chunk) in enumerate(windows):
+                    inputs: dict[str, Any] = bundle.processor(
+                        chunk,
+                        sampling_rate=sample_rate,
+                        return_tensors="pt",
+                        padding=True,
+                    )
+                    inputs = {k: v.to(bundle.device) for k, v in inputs.items()}
+                    outputs = bundle.model(**inputs)
+                    probs = torch.softmax(outputs.logits[0], dim=-1).detach().cpu().numpy()
+
+                    fake_p = float(probs[fake_idx]) if fake_idx < len(probs) else float(probs[0])
+                    real_p = float(probs[real_idx]) if real_idx < len(probs) else float(1.0 - fake_p)
+                    denom = fake_p + real_p
+                    if denom > 0:
+                        fake_p /= denom
+                        real_p /= denom
+
+                    pred_label = "Fake/Synthetic" if fake_p >= 0.5 else "Real/Human"
+                    predictions.append(
+                        AudioWindowPrediction(
+                            window_index=idx,
+                            start_sec=round(s / sample_rate, 3),
+                            end_sec=round(e / sample_rate, 3),
+                            fake_probability=round(fake_p, 4),
+                            real_probability=round(real_p, 4),
+                            predicted_label=pred_label,
+                            entropy=round(_binary_entropy(fake_p), 4),
+                        )
+                    )
     except Exception as exc:
         return AudioModelInference(
             model_id=bundle.model_id,

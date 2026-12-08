@@ -75,31 +75,30 @@ TRUTHGUARD_AI/
 
 ---
 
-## 4. Installation Instructions (Windows PowerShell)
+## 4. Installation & Deployment Modes
 
-### Step 1: Open Project Folder & Create Virtual Environment
+### Mode A — Local Full-Stack Mode (PyTorch + Transformers + MediaPipe + Streamlit)
 ```powershell
 cd "C:\Users\Syed Ali\.gemini\antigravity\scratch\TRUTHGUARD_AI"
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
+pip install -r requirements-local.txt
+
+# Run the Streamlit dashboard locally:
+streamlit run streamlit_app.py
+
+# Or run the FastAPI + HTML/JS web app locally:
+uvicorn app:app --reload --port 8000
 ```
 
-### Step 2: Install PyTorch (CPU or NVIDIA RTX 50-Series CUDA 12.8+)
-**Option A — Standard CPU installation (recommended default / lightweight):**
-```powershell
-pip install torch torchvision torchaudio
-```
+*(For optional NVIDIA RTX 50-series `sm_120` GPU acceleration on Windows, install PyTorch with CUDA 12.8+: `pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128`.)*
 
-**Option B — GPU acceleration for NVIDIA RTX 5050 (`sm_120`, requires CUDA 12.8+ wheels):**
-```powershell
-pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
-```
-
-### Step 3: Install Remaining Dependencies
-```powershell
-pip install -r requirements.txt
-```
+### Mode B — Vercel Serverless Mode (`app.py` FastAPI + `public/` Frontend)
+- `app.py` exposes the ASGI `FastAPI` application (`app`), serving `public/index.html` and `/api/*` endpoints.
+- `requirements.txt` contains lean serverless dependencies (`fastapi`, `librosa`, `soundfile`, `av`, `opencv-python-headless`, `reportlab`, `matplotlib`) to stay within Vercel's Python bundle limits.
+- Set `HF_TOKEN` in Vercel **Project Settings -> Environment Variables** to enable remote Hugging Face Inference API predictions for Wav2Vec2 and ViT; without `HF_TOKEN`, the system runs measurable acoustic/visual signal analysis and returns `Inconclusive`.
+- On Vercel, runtime storage uses `/tmp` (ephemeral across cold starts) and HTTP upload payloads are capped at 4 MB (`4.5 MB` Vercel platform limit).
 
 ---
 
@@ -119,9 +118,14 @@ If offline or if a model fails to load, TRUTHGUARD AI reports the failure transp
 
 ## 6. Running the Application & Tests
 
-### Launch Web Dashboard
+### Launch Local Streamlit Web Dashboard
 ```powershell
-.\.venv\Scripts\streamlit.exe run app.py
+.\.venv\Scripts\streamlit.exe run streamlit_app.py
+```
+
+### Launch Local FastAPI Web App (same UI as Vercel)
+```powershell
+.\.venv\Scripts\uvicorn.exe app:app --port 8000
 ```
 
 ### Run Automated Test Suite

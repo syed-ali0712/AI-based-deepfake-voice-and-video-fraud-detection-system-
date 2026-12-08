@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import io
+import json
+import os
+import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
 import cv2
 import numpy as np
-import torch
 from PIL import Image
 
 from config import FACE_CROP_MARGIN, FACE_CROP_SIZE
@@ -59,15 +62,20 @@ class FaceRegionDetector:
         if self._landmarker_checked:
             return
         self._landmarker_checked = True
+        try:
+            import mediapipe as mp
+            from mediapipe.tasks import python as mp_python
+            from mediapipe.tasks.python import vision as mp_vision
+        except ImportError as exc:
+            self._landmarker = None
+            self._landmarker_error = str(exc)
+            return
+
         asset_path, err = self.model_manager.ensure_face_landmarker_asset()
         if asset_path is None:
             self._landmarker_error = err
             return
         try:
-            import mediapipe as mp
-            from mediapipe.tasks import python as mp_python
-            from mediapipe.tasks.python import vision as mp_vision
-
             base_options = mp_python.BaseOptions(model_asset_path=str(asset_path))
             options = mp_vision.FaceLandmarkerOptions(
                 base_options=base_options,
@@ -195,6 +203,41 @@ def _binary_entropy(p: float) -> float:
     return float(np.clip(-(p_clip * np.log2(p_clip) + q_clip * np.log2(q_clip)), 0.0, 1.0))
 
 
+def _infer_face_via_hf_api(model_id: str, crop_rgb: np.ndarray) -> tuple[float, float]:
+    """Call Hugging Face Router Inference API for 224x224 face classification."""
+    token = os.environ.get("HF_TOKEN", "")
+    url = f"https://router.huggingface.co/hf-inference/models/{model_id}"
+    buf = io.BytesIO()
+    Image.fromarray(crop_rgb).save(buf, format="JPEG", quality=90)
+    req = urllib.request.Request(
+        url,
+        data=buf.getvalue(),
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "image/jpeg",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        items = json.loads(resp.read().decode("utf-8"))
+    if isinstance(items, dict) and "error" in items:
+        raise RuntimeError(items["error"])
+
+    fake_p, real_p = 0.5, 0.5
+    for item in items:
+        lbl = str(item.get("label", "")).lower()
+        sc = float(item.get("score", 0.0))
+        if any(tok in lbl for tok in ("deepfake", "fake", "ai", "synthetic", "manipulated")):
+            fake_p = sc
+        elif any(tok in lbl for tok in ("realism", "real", "authentic", "genuine", "human")):
+            real_p = sc
+    denom = fake_p + real_p
+    if denom > 0:
+        fake_p /= denom
+        real_p /= denom
+    return fake_p, real_p
+
+
 def classify_face_crops(
     bundle: LoadedModelBundle,
     rgb_image: np.ndarray,
@@ -205,10 +248,29 @@ def classify_face_crops(
         return []
 
     crops = [crop_face_region(rgb_image, b) for b in boxes]
+    predictions: list[FacePrediction] = []
+
+    if bundle.device == "hf_inference_api":
+        for idx, (box, crop) in enumerate(zip(boxes, crops)):
+            fake_p, real_p = _infer_face_via_hf_api(bundle.model_id, crop)
+            predictions.append(
+                FacePrediction(
+                    face_index=idx,
+                    box=box,
+                    fake_probability=round(fake_p, 4),
+                    real_probability=round(real_p, 4),
+                    predicted_label="Deepfake" if fake_p >= 0.5 else "Realism",
+                    entropy=round(_binary_entropy(fake_p), 4),
+                    crop_rgb=crop,
+                )
+            )
+        return predictions
+
+    import torch
+
     pil_images = [Image.fromarray(c) for c in crops]
     fake_idx, real_idx = _resolve_fake_real_indices(bundle.id2label)
 
-    predictions: list[FacePrediction] = []
     with torch.inference_mode():
         inputs = bundle.processor(images=pil_images, return_tensors="pt")
         inputs = {k: v.to(bundle.device) for k, v in inputs.items()}

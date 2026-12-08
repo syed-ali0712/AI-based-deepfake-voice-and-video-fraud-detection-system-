@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import threading
 import urllib.request
 from dataclasses import dataclass
@@ -12,6 +13,7 @@ from config import (
     AUDIO_MODEL_CATALOG,
     FACE_LANDMARKER_TASK_FILENAME,
     FACE_LANDMARKER_TASK_URL,
+    IS_VERCEL,
     MODELS_DIR,
     VIDEO_MODEL_CATALOG,
 )
@@ -53,9 +55,24 @@ class ModelManager:
 
     def get_hardware_profile(self, force_cpu: bool = False) -> HardwareProfile:
         """Inspect PyTorch CPU/CUDA availability and verify CUDA kernel execution."""
-        if force_cpu:
+        try:
             import torch
+        except ImportError:
+            hf_set = bool(os.environ.get("HF_TOKEN"))
+            return HardwareProfile(
+                device="hf_inference_api" if hf_set else "serverless_fallback",
+                cuda_available=False,
+                cuda_verified=False,
+                gpu_name=None,
+                torch_version="not-installed (serverless)",
+                notes=(
+                    "Serverless runtime without local PyTorch; using Hugging Face Inference API (HF_TOKEN detected)."
+                    if hf_set
+                    else "Serverless runtime without local PyTorch; set HF_TOKEN for remote AI inference or use signal-level analysis."
+                ),
+            )
 
+        if force_cpu:
             return HardwareProfile(
                 device="cpu",
                 cuda_available=bool(torch.cuda.is_available()),
@@ -67,8 +84,6 @@ class ModelManager:
 
         if self._hardware is not None:
             return self._hardware
-
-        import torch
 
         cuda_avail = bool(torch.cuda.is_available())
         gpu_name = None
@@ -119,6 +134,7 @@ class ModelManager:
 
             try:
                 from transformers import AutoFeatureExtractor, AutoModelForAudioClassification
+                import torch  # noqa: F401
 
                 processor = AutoFeatureExtractor.from_pretrained(model_id)
                 model = AutoModelForAudioClassification.from_pretrained(model_id)
@@ -139,6 +155,21 @@ class ModelManager:
                 )
                 self._cache[cache_key] = bundle
                 return bundle, None
+            except ImportError:
+                if os.environ.get("HF_TOKEN"):
+                    bundle = LoadedModelBundle(
+                        model_id=model_id,
+                        modality="audio",
+                        processor=None,
+                        model=None,
+                        device="hf_inference_api",
+                        id2label={0: "fake", 1: "real"},
+                        metadata=AUDIO_MODEL_CATALOG[model_id],
+                    )
+                    return bundle, None
+                return None, (
+                    "Local PyTorch/Transformers not installed in this serverless runtime and HF_TOKEN is not set."
+                )
             except Exception as exc:
                 return None, (
                     f"Failed to load audio model '{model_id}': "
@@ -161,6 +192,7 @@ class ModelManager:
 
             try:
                 from transformers import AutoImageProcessor, AutoModelForImageClassification
+                import torch  # noqa: F401
 
                 processor = AutoImageProcessor.from_pretrained(model_id)
                 model = AutoModelForImageClassification.from_pretrained(model_id)
@@ -181,6 +213,21 @@ class ModelManager:
                 )
                 self._cache[cache_key] = bundle
                 return bundle, None
+            except ImportError:
+                if os.environ.get("HF_TOKEN"):
+                    bundle = LoadedModelBundle(
+                        model_id=model_id,
+                        modality="video",
+                        processor=None,
+                        model=None,
+                        device="hf_inference_api",
+                        id2label={0: "Realism", 1: "Deepfake"},
+                        metadata=VIDEO_MODEL_CATALOG[model_id],
+                    )
+                    return bundle, None
+                return None, (
+                    "Local PyTorch/Transformers not installed in this serverless runtime and HF_TOKEN is not set."
+                )
             except Exception as exc:
                 return None, (
                     f"Failed to load video model '{model_id}': "

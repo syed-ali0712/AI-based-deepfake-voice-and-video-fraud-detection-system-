@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -9,23 +10,27 @@ APP_NAME = "TRUTHGUARD AI"
 APP_SUBTITLE = "AI-Based Deepfake Voice and Video Fraud Detection System"
 APP_VERSION = "1.0.0"
 
+IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
+DATA_DIR = Path("/tmp/truthguard_data") if IS_VERCEL else (BASE_DIR / "data")
 DB_PATH = DATA_DIR / "truthguard_history.db"
 ASSETS_DIR = BASE_DIR / "assets"
 MODELS_DIR = DATA_DIR / "models"
 OPT_IN_MEDIA_DIR = DATA_DIR / "retained_media"
 
-# Ensure base runtime directories exist safely
-for _dir in (DATA_DIR, ASSETS_DIR, MODELS_DIR):
+# Ensure base runtime directories exist safely (only writable paths on Vercel)
+for _dir in (DATA_DIR, MODELS_DIR):
     _dir.mkdir(parents=True, exist_ok=True)
+if not IS_VERCEL:
+    ASSETS_DIR.mkdir(parents=True, exist_ok=True)
 
 # Security & File Validation Limits
 ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".flac", ".ogg", ".m4a"}
 ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv"}
 
-MAX_AUDIO_SIZE_BYTES = 50 * 1024 * 1024   # 50 MB
-MAX_VIDEO_SIZE_BYTES = 200 * 1024 * 1024  # 200 MB
+MAX_AUDIO_SIZE_BYTES = 4 * 1024 * 1024 if IS_VERCEL else (50 * 1024 * 1024)
+MAX_VIDEO_SIZE_BYTES = 4 * 1024 * 1024 if IS_VERCEL else (200 * 1024 * 1024)
 MIN_FILE_SIZE_BYTES = 64
 
 MIN_AUDIO_DURATION_SEC = 0.5

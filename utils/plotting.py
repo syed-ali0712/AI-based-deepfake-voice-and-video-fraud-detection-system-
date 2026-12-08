@@ -16,8 +16,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 
 from modules.audio_detector import AudioAnalysisResult
 from modules.fusion_engine import FusionDecision
@@ -34,7 +32,7 @@ _AMBER = "#F59E0B"
 _RED = "#EF4444"
 
 
-def _apply_dark_theme(fig: go.Figure, title: str, height: int = 340) -> go.Figure:
+def _apply_dark_theme(fig: Any, title: str, height: int = 340) -> Any:
     fig.update_layout(
         title=dict(text=title, font=dict(size=14, color=_TEXT)),
         paper_bgcolor=_PAPER_BG,
@@ -49,8 +47,10 @@ def _apply_dark_theme(fig: go.Figure, title: str, height: int = 340) -> go.Figur
     return fig
 
 
-def build_audio_waveform_fig(audio_res: AudioAnalysisResult) -> go.Figure:
+def build_audio_waveform_fig(audio_res: AudioAnalysisResult) -> Any:
     """Plot actual decoded waveform + detected speech activity regions."""
+    import plotly.graph_objects as go
+
     feat = audio_res.features
     fig = go.Figure()
     if feat is None or not feat.waveform_preview_t:
@@ -79,8 +79,10 @@ def build_audio_waveform_fig(audio_res: AudioAnalysisResult) -> go.Figure:
     return _apply_dark_theme(fig, "Audio Waveform & Detected Speech Intervals", height=310)
 
 
-def build_audio_spectrogram_fig(audio_res: AudioAnalysisResult) -> go.Figure:
+def build_audio_spectrogram_fig(audio_res: AudioAnalysisResult) -> Any:
     """Plot Mel spectrogram (dB) computed from actual audio frames."""
+    import plotly.graph_objects as go
+
     feat = audio_res.features
     fig = go.Figure()
     if feat is None or not feat.mel_spec_db:
@@ -100,8 +102,11 @@ def build_audio_spectrogram_fig(audio_res: AudioAnalysisResult) -> go.Figure:
     return _apply_dark_theme(fig, "Log-Mel Spectrogram", height=330)
 
 
-def build_audio_features_fig(audio_res: AudioAnalysisResult) -> go.Figure:
+def build_audio_features_fig(audio_res: AudioAnalysisResult) -> Any:
     """Plot spectral centroid, spectral flatness, and RMS energy over time."""
+    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
+
     feat = audio_res.features
     fig = make_subplots(
         rows=2,
@@ -156,8 +161,10 @@ def build_audio_features_fig(audio_res: AudioAnalysisResult) -> go.Figure:
     return _apply_dark_theme(fig, "Acoustic Forensic Feature Trajectories", height=420)
 
 
-def build_audio_windows_fig(audio_res: AudioAnalysisResult) -> go.Figure:
+def build_audio_windows_fig(audio_res: AudioAnalysisResult) -> Any:
     """Plot sliding-window AI model probabilities if available."""
+    import plotly.graph_objects as go
+
     fig = go.Figure()
     inf = audio_res.model_inference
     if inf is None or not inf.available or not inf.window_predictions:
@@ -181,8 +188,10 @@ def build_audio_windows_fig(audio_res: AudioAnalysisResult) -> go.Figure:
     return _apply_dark_theme(fig, "Window-Level Audio Detector Scores", height=300)
 
 
-def build_video_timeline_fig(video_res: VideoAnalysisResult) -> go.Figure:
+def build_video_timeline_fig(video_res: VideoAnalysisResult) -> Any:
     """Plot per-frame facial deepfake probabilities and suspicious frame markers."""
+    import plotly.graph_objects as go
+
     fig = go.Figure()
     frames = video_res.frame_results
     if not frames:
@@ -239,8 +248,10 @@ def build_video_timeline_fig(video_res: VideoAnalysisResult) -> go.Figure:
     return _apply_dark_theme(fig, "Video Frame Deepfake & Temporal Difference Timeline", height=350)
 
 
-def build_lipsync_timeline_fig(sync_res: LipSyncAnalysisResult) -> go.Figure:
+def build_lipsync_timeline_fig(sync_res: LipSyncAnalysisResult) -> Any:
     """Plot normalized audio RMS speech envelope vs facial Mouth Aspect Ratio activity."""
+    import plotly.graph_objects as go
+
     fig = go.Figure()
     if not sync_res.timeline_timestamps_sec:
         return _apply_dark_theme(fig, "Audio-Video Synchronization Timeline (Unavailable)", height=300)
@@ -272,8 +283,10 @@ def build_lipsync_timeline_fig(sync_res: LipSyncAnalysisResult) -> go.Figure:
     )
 
 
-def build_fusion_summary_fig(decision: FusionDecision) -> go.Figure:
+def build_fusion_summary_fig(decision: FusionDecision) -> Any:
     """Plot per-modality scores and effective fusion weights."""
+    import plotly.graph_objects as go
+
     fig = go.Figure()
     avail = [c for c in decision.contributions if c.available and c.raw_manipulation_score is not None]
     if not avail:
